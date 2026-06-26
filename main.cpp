@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <unistd.h>
 #include <cstdlib>
+#include <cerrno>
 #include "wayland-client.h"
 #include "zkde-screencast-unstable-v1-client-protocol.h"
 
@@ -224,8 +225,15 @@ int main(int argc, char *argv[]) {
     }
 
     // Register signals for clean exit (which automatically cleans up the virtual monitor)
-    std::signal(SIGINT, signal_handler);
-    std::signal(SIGTERM, signal_handler);
+    // We use sigaction with sa_flags = 0 to ensure that blocking Wayland calls (poll/recvmsg)
+    // are immediately interrupted by signals rather than automatically restarted (SA_RESTART).
+    struct sigaction sa;
+    std::memset(&sa, 0, sizeof(sa));
+    sa.sa_handler = signal_handler;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = 0;
+    sigaction(SIGINT, &sa, nullptr);
+    sigaction(SIGTERM, &sa, nullptr);
 
     // Request the virtual output
     std::cout << "[Wayland] Requesting stream_virtual_output..." << std::endl;
@@ -255,7 +263,11 @@ int main(int argc, char *argv[]) {
     bool refresh_applied = false;
     while (g_running && !ctx.stream_closed && !ctx.stream_failed) {
         if (wl_display_dispatch(ctx.display) < 0) {
-            std::cerr << "[Wayland] Error dispatching events." << std::endl;
+            if (errno == EINTR) {
+                // Interrupted by signal, exit cleanly
+                break;
+            }
+            std::cerr << "[Wayland] Error dispatching events: " << std::strerror(errno) << std::endl;
             break;
         }
         
