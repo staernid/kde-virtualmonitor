@@ -1,0 +1,10 @@
+# Compiled binaries
+kde-virtualmonitor
+
+# Wayland-scanner generated protocol files
+zkde-screencast-unstable-v1-client-protocol.h
+zkde-screencast-unstable-v1-protocol.c
+*.o
+
+# Cloned dependencies / research sources
+krfb-src/
